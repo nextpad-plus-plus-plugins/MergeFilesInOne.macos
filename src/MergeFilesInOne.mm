@@ -102,6 +102,7 @@ std::string mergeTexts(const std::string &text1, const std::string &text2,
 // ── dialog ──────────────────────────────────────────────────────────────────
 @interface MFOPanelController : NSObject <NSWindowDelegate>
 @property(strong) NSPanel *panel;
+- (void)refreshSecondFile;
 @property(strong) NSTextField *label1;   // first file name
 @property(strong) NSTextField *label2;   // second file name
 @property(strong) NSTextField *label3;   // "switch to second file" hint
@@ -181,7 +182,14 @@ static MFOPanelController *g_dlg = nil;
 
 // Form_Activated parity: when the panel becomes key and a DIFFERENT document
 // is current, (re)capture it as the second file and reveal the merge button.
+// On this host switching documents does not necessarily move key-window
+// status off the panel, so the same refresh also runs on
+// NPPN_BUFFERACTIVATED while the panel is visible (refreshSecondFile).
 - (void)windowDidBecomeKey:(NSNotification *)note {
+    [self refreshSecondFile];
+}
+
+- (void)refreshSecondFile {
     std::string cur = currentFileName();
     if (!self.file1Name || cur == std::string(self.file1Name.UTF8String)) {
         if (self.file1Name)
@@ -266,6 +274,11 @@ NPP_EXPORT FuncItem *getFuncsArray(int *count) {
     return g_funcItems;
 }
 
-NPP_EXPORT void beNotified(SCNotification *scn) { (void)scn; }
+NPP_EXPORT void beNotified(SCNotification *scn) {
+    if (!scn) return;
+    if (scn->nmhdr.code == NPPN_BUFFERACTIVATED && g_dlg && g_dlg.panel.visible) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [g_dlg refreshSecondFile]; });
+    }
+}
 
 NPP_EXPORT intptr_t messageProc(uint32_t, uintptr_t, intptr_t) { return 1; }
